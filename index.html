@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Warranty Claim Calculator</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --card: #ffffff; --text: #1d2433; --muted: #5b6475;
+    --accent: #0b5cad; --ok: #1f8a4c; --bad: #c0392b; --border: #dde2ea;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.5;
+  }
+  header { background: var(--accent); color: #fff; padding: 20px 16px; text-align: center; }
+  header h1 { margin: 0; font-size: 1.6rem; }
+  header p { margin: 4px 0 0; opacity: .9; }
+  main { max-width: 900px; margin: 0 auto; padding: 16px; }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 18px; margin-bottom: 16px;
+  }
+  .card h2 { margin-top: 0; font-size: 1.15rem; color: var(--accent); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 4px; }
+  input, select, textarea {
+    width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: 6px;
+    font: inherit; background: #fff;
+  }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  th, td { padding: 6px; border-bottom: 1px solid var(--border); text-align: left; }
+  th { font-size: .8rem; color: var(--muted); font-weight: 600; }
+  td input { padding: 7px 8px; }
+  button {
+    background: var(--accent); color: #fff; border: 0; border-radius: 6px;
+    padding: 9px 14px; font: inherit; cursor: pointer;
+  }
+  button.secondary { background: #e8edf4; color: var(--text); }
+  button.remove { background: transparent; color: var(--bad); padding: 4px 8px; font-size: 1.1rem; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .status { padding: 12px; border-radius: 8px; font-weight: 600; margin-top: 12px; }
+  .status.ok { background: #e6f5ec; color: var(--ok); }
+  .status.bad { background: #fbeaea; color: var(--bad); }
+  .totals td { border: 0; padding: 4px 6px; }
+  .totals td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .totals tr.grand td { font-size: 1.2rem; font-weight: 700; border-top: 2px solid var(--text); padding-top: 8px; }
+  textarea { min-height: 220px; font-family: ui-monospace, Consolas, monospace; font-size: .85rem; }
+  footer { text-align: center; color: var(--muted); font-size: .8rem; padding: 20px; }
+  @media print { header, .row, button, footer { display: none; } body { background: #fff; } .card { border: 0; } }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Warranty Claim Calculator</h1>
+  <p>Check warranty eligibility and total up a claim: labour, parts, sublet and VAT</p>
+</header>
+
+<main>
+
+  <!-- 1. Vehicle & eligibility -->
+  <section class="card">
+    <h2>1. Vehicle &amp; warranty check</h2>
+    <div class="grid">
+      <div><label for="vin">VIN</label><input id="vin" maxlength="17" placeholder="17 characters"></div>
+      <div><label for="model">Model</label><input id="model" placeholder="e.g. Peugeot 3008"></div>
+      <div><label for="saleDate">Warranty start date</label><input id="saleDate" type="date"></div>
+      <div><label for="repairDate">Repair date</label><input id="repairDate" type="date"></div>
+      <div><label for="mileage">Mileage at repair (km)</label><input id="mileage" type="number" min="0" placeholder="0"></div>
+      <div><label for="years">Warranty period (years)</label><input id="years" type="number" min="0" step="0.5" value="5"></div>
+      <div><label for="kmLimit">Warranty km limit</label><input id="kmLimit" type="number" min="0" value="100000"></div>
+      <div><label for="complaint">Customer complaint</label><input id="complaint" placeholder="e.g. Engine warning light on"></div>
+    </div>
+    <div id="eligibility" class="status" hidden></div>
+  </section>
+
+  <!-- 2. Labour -->
+  <section class="card">
+    <h2>2. Labour</h2>
+    <div class="grid">
+      <div><label for="labourRate">Labour rate (per hour)</label><input id="labourRate" type="number" min="0" step="0.01" value="250"></div>
+      <div><label for="currency">Currency</label>
+        <select id="currency">
+          <option value="SAR" selected>SAR</option><option value="AED">AED</option>
+          <option value="PKR">PKR</option><option value="USD">USD</option><option value="EUR">EUR</option>
+        </select>
+      </div>
+    </div>
+    <table>
+      <thead><tr><th>Operation code</th><th>Description</th><th style="width:110px">Hours</th><th style="width:40px"></th></tr></thead>
+      <tbody id="labourRows"></tbody>
+    </table>
+    <div class="row"><button class="secondary" onclick="addLabour()">+ Add labour line</button></div>
+  </section>
+
+  <!-- 3. Parts -->
+  <section class="card">
+    <h2>3. Parts</h2>
+    <div class="grid">
+      <div><label for="handling">Parts handling / mark-up (%)</label><input id="handling" type="number" min="0" step="0.1" value="0"></div>
+    </div>
+    <table>
+      <thead><tr><th>Part number</th><th>Description</th><th style="width:80px">Qty</th><th style="width:120px">Unit price</th><th style="width:40px"></th></tr></thead>
+      <tbody id="partRows"></tbody>
+    </table>
+    <div class="row"><button class="secondary" onclick="addPart()">+ Add part</button></div>
+  </section>
+
+  <!-- 4. Other -->
+  <section class="card">
+    <h2>4. Sublet &amp; tax</h2>
+    <div class="grid">
+      <div><label for="sublet">Sublet / external work</label><input id="sublet" type="number" min="0" step="0.01" value="0"></div>
+      <div><label for="vat">VAT (%)</label><input id="vat" type="number" min="0" step="0.1" value="15"></div>
+    </div>
+  </section>
+
+  <!-- 5. Totals -->
+  <section class="card">
+    <h2>5. Claim total</h2>
+    <table class="totals"><tbody id="totals"></tbody></table>
+  </section>
+
+  <!-- 6. Summary -->
+  <section class="card">
+    <h2>6. Claim summary</h2>
+    <textarea id="summary" readonly></textarea>
+    <div class="row">
+      <button onclick="copySummary()">Copy summary</button>
+      <button class="secondary" onclick="window.print()">Print</button>
+      <button class="secondary" onclick="resetAll()">Clear all</button>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  Free and open source (MIT License). Your data stays in your browser; nothing is sent anywhere.
+</footer>
+
+<script>
+  const $ = id => document.getElementById(id);
+
+  function money(n) {
+    return $("currency").value + " " + (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function addLabour(code = "", desc = "", hours = "") {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><input class="l-code" value="${code}" placeholder="e.g. 1234A"></td>
+      <td><input class="l-desc" value="${desc}" placeholder="Replace ..."></td>
+      <td><input class="l-hours" type="number" min="0" step="0.1" value="${hours}" placeholder="0.0"></td>
+      <td><button class="remove" title="Remove" onclick="this.closest('tr').remove(); update()">×</button></td>`;
+    $("labourRows").appendChild(tr);
+    update();
+  }
+
+  function addPart(num = "", desc = "", qty = 1, price = "") {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><input class="p-num" value="${num}" placeholder="Part no."></td>
+      <td><input class="p-desc" value="${desc}" placeholder="Description"></td>
+      <td><input class="p-qty" type="number" min="0" step="1" value="${qty}"></td>
+      <td><input class="p-price" type="number" min="0" step="0.01" value="${price}" placeholder="0.00"></td>
+      <td><button class="remove" title="Remove" onclick="this.closest('tr').remove(); update()">×</button></td>`;
+    $("partRows").appendChild(tr);
+    update();
+  }
+
+  function checkEligibility() {
+    const box = $("eligibility");
+    const start = $("saleDate").value, repair = $("repairDate").value;
+    const km = Number($("mileage").value), kmLimit = Number($("kmLimit").value), years = Number($("years").value);
+    if (!start || !repair) { box.hidden = true; return "Not checked (dates missing)"; }
+
+    const s = new Date(start), r = new Date(repair);
+    const end = new Date(s); end.setMonth(end.getMonth() + Math.round(years * 12));
+    const ageYears = (r - s) / (365.25 * 24 * 3600 * 1000);
+    const problems = [];
+    if (r < s) problems.push("repair date is before the warranty start date");
+    if (r > end) problems.push(`time limit exceeded (warranty ended ${end.toISOString().slice(0, 10)})`);
+    if (kmLimit && km > kmLimit) problems.push(`mileage over limit (${km.toLocaleString()} km > ${kmLimit.toLocaleString()} km)`);
+
+    box.hidden = false;
+    if (problems.length) {
+      box.className = "status bad";
+      box.textContent = "✗ Out of warranty: " + problems.join("; ") + ". Consider a goodwill request instead.";
+      return "OUT OF WARRANTY: " + problems.join("; ");
+    }
+    box.className = "status ok";
+    const kmLeft = kmLimit ? (kmLimit - km).toLocaleString() + " km left" : "no km limit";
+    box.textContent = `✓ Within warranty: vehicle age ${ageYears.toFixed(1)} years, ${kmLeft}, warranty ends ${end.toISOString().slice(0, 10)}.`;
+    return `Within warranty (age ${ageYears.toFixed(1)} yrs, ${kmLeft})`;
+  }
+
+  function update() {
+    const eligibility = checkEligibility();
+    const rate = Number($("labourRate").value) || 0;
+
+    const labour = [...document.querySelectorAll("#labourRows tr")].map(tr => ({
+      code: tr.querySelector(".l-code").value.trim(),
+      desc: tr.querySelector(".l-desc").value.trim(),
+      hours: Number(tr.querySelector(".l-hours").value) || 0
+    }));
+    const parts = [...document.querySelectorAll("#partRows tr")].map(tr => ({
+      num: tr.querySelector(".p-num").value.trim(),
+      desc: tr.querySelector(".p-desc").value.trim(),
+      qty: Number(tr.querySelector(".p-qty").value) || 0,
+      price: Number(tr.querySelector(".p-price").value) || 0
+    }));
+
+    const totalHours = labour.reduce((a, l) => a + l.hours, 0);
+    const labourCost = totalHours * rate;
+    const partsBase = parts.reduce((a, p) => a + p.qty * p.price, 0);
+    const handlingPct = Number($("handling").value) || 0;
+    const handling = partsBase * handlingPct / 100;
+    const sublet = Number($("sublet").value) || 0;
+    const subtotal = labourCost + partsBase + handling + sublet;
+    const vatPct = Number($("vat").value) || 0;
+    const vat = subtotal * vatPct / 100;
+    const grand = subtotal + vat;
+
+    $("totals").innerHTML = `
+      <tr><td>Labour (${totalHours.toFixed(1)} h × ${money(rate)})</td><td>${money(labourCost)}</td></tr>
+      <tr><td>Parts</td><td>${money(partsBase)}</td></tr>
+      <tr><td>Parts handling (${handlingPct}%)</td><td>${money(handling)}</td></tr>
+      <tr><td>Sublet</td><td>${money(sublet)}</td></tr>
+      <tr><td><strong>Subtotal</strong></td><td><strong>${money(subtotal)}</strong></td></tr>
+      <tr><td>VAT (${vatPct}%)</td><td>${money(vat)}</td></tr>
+      <tr class="grand"><td>Total claim</td><td>${money(grand)}</td></tr>`;
+
+    const lines = [];
+    lines.push("WARRANTY CLAIM SUMMARY");
+    lines.push("======================");
+    lines.push(`VIN:        ${$("vin").value || "-"}`);
+    lines.push(`Model:      ${$("model").value || "-"}`);
+    lines.push(`Mileage:    ${$("mileage").value ? Number($("mileage").value).toLocaleString() + " km" : "-"}`);
+    lines.push(`Repair:     ${$("repairDate").value || "-"}`);
+    lines.push(`Complaint:  ${$("complaint").value || "-"}`);
+    lines.push(`Status:     ${eligibility}`);
+    lines.push("");
+    lines.push("LABOUR");
+    labour.forEach(l => lines.push(`  ${l.code || "-"}  ${l.desc || "-"}  ${l.hours.toFixed(1)} h`));
+    if (!labour.length) lines.push("  (none)");
+    lines.push("");
+    lines.push("PARTS");
+    parts.forEach(p => lines.push(`  ${p.num || "-"}  ${p.desc || "-"}  x${p.qty}  @ ${money(p.price)}  = ${money(p.qty * p.price)}`));
+    if (!parts.length) lines.push("  (none)");
+    lines.push("");
+    lines.push(`Labour:   ${money(labourCost)}`);
+    lines.push(`Parts:    ${money(partsBase + handling)}`);
+    lines.push(`Sublet:   ${money(sublet)}`);
+    lines.push(`VAT:      ${money(vat)}`);
+    lines.push(`TOTAL:    ${money(grand)}`);
+    $("summary").value = lines.join("\n");
+  }
+
+  function copySummary() {
+    const t = $("summary");
+    t.select();
+    (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject())
+      .catch(() => document.execCommand("copy"));
+  }
+
+  function resetAll() {
+    document.querySelectorAll("main input").forEach(i => { if (!["years", "kmLimit", "labourRate", "vat", "handling", "sublet"].includes(i.id)) i.value = ""; });
+    $("labourRows").innerHTML = ""; $("partRows").innerHTML = "";
+    addLabour(); addPart();
+  }
+
+  document.addEventListener("input", update);
+  document.addEventListener("change", update);
+  addLabour();
+  addPart();
+</script>
+</body>
+</html>
